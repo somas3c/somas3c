@@ -72,6 +72,10 @@
         $('setup-message').innerHTML = '<h1>Sign-in unavailable</h1><p>The Supabase library could not be loaded. Refresh the page or check your connection.</p>';
         return;
       }
+      const resetLink = document.getElementById('reset-admin-link');
+      if (resetLink && cfg.adminResetEmail) {
+        resetLink.href = 'mailto:' + cfg.adminResetEmail + '?subject=Password%20reset%20request';
+      }
       showAuth('signin');
       state.client = supabase.createClient(cfg.url, cfg.anonKey);
       const { data, error } = await state.client.auth.getSession();
@@ -119,6 +123,11 @@
     }
     if (profile.verification_status !== 'verified') {
       showStatus('Access unavailable', 'Your account is not verified.');
+      return;
+    }
+    if (profile.user_role === 'admin') {
+      showStatus('Admin access required', 'Please use the admin site.');
+      $('status-message').innerHTML = 'Administrators must use <a href="../admin/">the admin site</a>.';
       return;
     }
     await loadDashboard();
