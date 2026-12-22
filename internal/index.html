@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Somas3c Internal — Verified Workers</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="internal-header">
+    <strong>Somas3c Internal</strong>
+    <span>Verified workers only</span>
+  </header>
+
+  <main class="container">
+    <section id="setup-message" class="card hidden">
+      <h1>Configuration required</h1>
+      <p>Enter the Supabase project URL and public anon key in <code>config.js</code>. Do not add a service-role key.</p>
+    </section>
+
+    <section id="auth-panel" class="card hidden">
+      <h1>Worker sign in</h1>
+      <p class="muted">Applications are reviewed before internal access is approved.</p>
+      <form id="auth-form">
+        <div id="full-name-field" class="field hidden">
+          <label for="full-name">Full name</label>
+          <input id="full-name" name="full_name" autocomplete="name">
+        </div>
+        <div id="role-field" class="field hidden">
+          <label for="auth-role">I am applying as</label>
+          <select id="auth-role" name="role">
+            <option value="marketer">Marketing partner</option>
+            <option value="developer">Developer</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="email">Email</label>
+          <input id="email" name="email" type="email" autocomplete="email" required>
+        </div>
+        <div class="field">
+          <label for="password">Password</label>
+          <input id="password" name="password" type="password" autocomplete="current-password" minlength="6" required>
+        </div>
+        <div class="button-row">
+          <button id="auth-submit" type="submit">Sign in</button>
+          <button id="toggle-auth" type="button" class="secondary">Create account</button>
+        </div>
+      </form>
+      <p id="auth-message" class="muted"></p>
+    </section>
+
+    <section id="status-panel" class="card hidden">
+      <h1 id="status-title"></h1>
+      <p id="status-message"></p>
+      <button id="sign-out" type="button" class="secondary">Sign out</button>
+    </section>
+
+    <section id="dashboard" class="hidden">
+      <div class="dashboard-header">
+        <div>
+          <h1 id="dashboard-title"></h1>
+          <p id="dashboard-subtitle" class="muted"></p>
+        </div>
+        <button id="sign-out-2" type="button" class="secondary">Sign out</button>
+      </div>
+      <p id="payout-schedule" class="notice"></p>
+      <div id="admin-content"></div>
+      <div id="marketer-content"></div>
+      <div id="developer-content" class="hidden"></div>
+    </section>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase-js.js"></script>
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
