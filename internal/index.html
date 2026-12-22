@@ -57,6 +57,23 @@
       <button id="sign-out" type="button" class="secondary">Sign out</button>
     </section>
 
+    <section id="password-change-panel" class="card hidden">
+      <h1>Change your password</h1>
+      <p class="muted">For security, choose a new password before continuing.</p>
+      <form id="password-change-form">
+        <div class="field">
+          <label for="new-password">New password</label>
+          <input id="new-password" type="password" minlength="8" autocomplete="new-password" required>
+        </div>
+        <div class="field">
+          <label for="confirm-password">Confirm new password</label>
+          <input id="confirm-password" type="password" minlength="8" autocomplete="new-password" required>
+        </div>
+        <button type="submit">Change password</button>
+      </form>
+      <p id="password-change-message" class="muted"></p>
+    </section>
+
     <section id="dashboard" class="hidden">
       <div class="dashboard-header">
         <div>

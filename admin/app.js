@@ -12,12 +12,16 @@
     clients: [],
     batches: [],
     projects: [],
-    developerPayments: []
+    developerPayments: [],
+    referrals: [],
+    referralCommissions: [],
+    referralCode: null,
+    referralClaimed: false
   };
   let authMode = 'signin';
 
   const $ = (id) => document.getElementById(id);
-  const panels = ['setup-message', 'auth-panel', 'status-panel', 'dashboard'];
+  const panels = ['setup-message', 'auth-panel', 'status-panel', 'password-change-panel', 'dashboard'];
 
   function showPanel(id) {
     panels.forEach((panel) => $(panel).classList.toggle('hidden', panel !== id));
@@ -63,6 +67,7 @@
   async function init() {
     try {
       const cfg = window.SUPABASE_CONFIG || {};
+      state.referralCode = new URLSearchParams(window.location.search).get('ref');
       if (!cfg.url || !cfg.anonKey) {
         showPanel('setup-message');
         return;
@@ -113,6 +118,11 @@
       return;
     }
     state.profile = profile;
+    if (profile.password_change_required) {
+      showPanel('password-change-panel');
+      return;
+    }
+    await claimReferral();
     if (profile.verification_status === 'pending') {
       showStatus('Verification pending', 'An administrator must verify your worker account before you can access leads or payouts.');
       return;
@@ -131,6 +141,13 @@
       return;
     }
     await loadDashboard();
+  }
+
+  async function claimReferral() {
+    if (!state.referralCode || state.referralClaimed || !state.session) return;
+    const { error } = await state.client.rpc('claim_referral', { p_code: state.referralCode });
+    if (!error) state.referralClaimed = true;
+    else console.error(error);
   }
 
   async function loadDashboard() {
@@ -153,7 +170,7 @@
   }
 
   async function fetchAll() {
-    const tables = ['profiles', 'leads', 'sales', 'payments', 'commissions', 'payouts', 'clients', 'batches', 'projects', 'developer_payments'];
+    const tables = ['profiles', 'leads', 'sales', 'payments', 'commissions', 'payouts', 'clients', 'batches', 'projects', 'developer_payments', 'referrals', 'referral_commissions'];
     const results = await Promise.all(
       tables.map((table) => state.client.from(table).select('*').order('created_at', { ascending: false }))
     );
@@ -177,6 +194,8 @@
     state.batches = data.batches;
     state.projects = data.projects;
     state.developerPayments = data.developer_payments;
+    state.referrals = data.referrals;
+    state.referralCommissions = data.referral_commissions;
     $('admin-content').classList.remove('hidden');
     $('admin-content').innerHTML = adminHtml();
   }
@@ -396,6 +415,32 @@
       <section class="panel"><h2>My developer payments</h2>${developerPaymentTable(state.developerPayments, false)}</section>`;
   }
 
+  function referralTable(items) {
+    if (!items.length) return '<p class="muted">No referrals yet.</p>';
+    return `<div class="table-wrap"><table><thead><tr><th>Referrer</th><th>Referred worker</th><th>Code</th><th>Status</th></tr></thead><tbody>
+      ${items.map((referral) => `<tr><td>${esc(profileName(referral.referrer_id))}</td><td>${esc(referral.referred_id ? profileName(referral.referred_id) : 'Not claimed')}</td><td>${esc(referral.referral_code)}</td><td>${esc(referral.status)}</td></tr>`).join('')}
+    </tbody></table></div>`;
+  }
+
+  function referralCommissionTable(items, isAdmin) {
+    if (!items.length) return '<p class="muted">No referral commissions yet.</p>';
+    if (!isAdmin) {
+      return `<div class="table-wrap"><table><thead><tr><th>Referrer</th><th>Amount</th><th>Status</th><th>Earned</th></tr></thead><tbody>
+        ${items.map((commission) => `<tr><td>${esc(profileName(commission.referrer_id))}</td><td>${money(commission.amount)}</td><td>${esc(commission.status)}</td><td>${esc(commission.earned_at)}</td></tr>`).join('')}
+      </tbody></table></div>`;
+    }
+    return items.map((commission) => `
+      <div class="row-card" data-referral-commission-row="${esc(commission.id)}">
+        <h3>${esc(profileName(commission.referrer_id))} · ${money(commission.amount)}</h3>
+        <p class="muted">Referred worker: ${esc(profileName(commission.referred_marketer_id))} · ${esc(commission.status)} · ${esc(commission.earned_at)}</p>
+        <div class="grid">
+          <div class="field"><label>Method</label><select name="method">${methodOptions(commission.method || 'M-Pesa')}</select></div>
+          <div class="field"><label>Transaction reference</label><input name="reference" value="${esc(commission.transaction_reference || '')}"></div>
+        </div>
+        ${commission.status === 'earned' ? `<div class="row-actions"><button type="button" data-action="mark-referral-commission-paid" data-id="${esc(commission.id)}">Mark paid</button></div>` : ''}
+      </div>`).join('');
+  }
+
   function adminHtml() {
     return `
       ${metricsHtml()}
@@ -507,6 +552,16 @@
       <section class="panel">
         <h2>Developer payments</h2>
         ${developerPaymentTable(state.developerPayments, true)}
+      </section>
+
+      <section class="panel">
+        <h2>Referrals</h2>
+        ${referralTable(state.referrals)}
+      </section>
+
+      <section class="panel">
+        <h2>Referral commissions — 5%</h2>
+        ${referralCommissionTable(state.referralCommissions, true)}
       </section>`;
   }
 
@@ -537,6 +592,26 @@
       <section class="panel"><h2>My sales</h2>${salesTable(state.sales)}</section>
       <section class="panel"><h2>My commissions</h2>${commissionTable(state.commissions, false)}</section>
       <section class="panel"><h2>My payouts</h2>${payoutTable(state.payouts)}</section>`;
+  }
+
+  async function changePassword() {
+    const newPassword = $('new-password').value;
+    const confirmPassword = $('confirm-password').value;
+    if (newPassword.length < 8) {
+      $('password-change-message').textContent = 'Password must be at least 8 characters.';
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      $('password-change-message').textContent = 'Passwords do not match.';
+      return;
+    }
+    const { error: updateError } = await state.client.auth.updateUser({ password: newPassword });
+    if (updateError) return showError(updateError);
+    const { error: rpcError } = await state.client.rpc('complete_password_change');
+    if (rpcError) return showError(rpcError);
+    state.profile.password_change_required = false;
+    $('password-change-message').textContent = 'Password changed successfully.';
+    await loadProfile();
   }
 
   async function handleAuth() {
@@ -742,12 +817,25 @@
     await loadDashboard();
   }
 
+  async function markReferralCommissionPaid(id) {
+    const row = document.querySelector(`[data-referral-commission-row="${id}"]`);
+    const { error } = await state.client.from('referral_commissions').update({
+      status: 'paid',
+      method: row.querySelector('[name="method"]').value,
+      transaction_reference: row.querySelector('[name="reference"]').value || null,
+      paid_at: new Date().toISOString()
+    }).eq('id', id);
+    if (error) return showError(error);
+    await loadDashboard();
+  }
+
   document.addEventListener('submit', async (event) => {
     const form = event.target;
-    if (!['auth-form', 'add-lead-form', 'add-payment-form', 'add-payout-form', 'add-sale-form', 'add-client-form', 'add-batch-form', 'add-project-form'].includes(form.id)) return;
+    if (!['auth-form', 'password-change-form', 'add-lead-form', 'add-payment-form', 'add-payout-form', 'add-sale-form', 'add-client-form', 'add-batch-form', 'add-project-form'].includes(form.id)) return;
     event.preventDefault();
     try {
       if (form.id === 'auth-form') await handleAuth();
+      else if (form.id === 'password-change-form') await changePassword();
       else if (form.id === 'add-lead-form') await addLead(form);
       else if (form.id === 'add-payment-form') await addPayment(form);
       else if (form.id === 'add-payout-form') await addPayout(form);
@@ -772,6 +860,7 @@
       else if (button.dataset.action === 'mark-commission-paid') await markCommissionPaid(button.dataset.id);
       else if (button.dataset.action === 'save-project') await saveProject(button.dataset.id);
       else if (button.dataset.action === 'mark-developer-payment-paid') await markDeveloperPaymentPaid(button.dataset.id);
+      else if (button.dataset.action === 'mark-referral-commission-paid') await markReferralCommissionPaid(button.dataset.id);
     } catch (error) {
       showError(error);
     }

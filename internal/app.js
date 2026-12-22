@@ -12,12 +12,16 @@
     clients: [],
     batches: [],
     projects: [],
-    developerPayments: []
+    developerPayments: [],
+    referrals: [],
+    referralCommissions: [],
+    referralCode: null,
+    referralClaimed: false
   };
   let authMode = 'signin';
 
   const $ = (id) => document.getElementById(id);
-  const panels = ['setup-message', 'auth-panel', 'status-panel', 'dashboard'];
+  const panels = ['setup-message', 'auth-panel', 'status-panel', 'password-change-panel', 'dashboard'];
 
   function showPanel(id) {
     panels.forEach((panel) => $(panel).classList.toggle('hidden', panel !== id));
@@ -63,6 +67,7 @@
   async function init() {
     try {
       const cfg = window.SUPABASE_CONFIG || {};
+      state.referralCode = new URLSearchParams(window.location.search).get('ref');
       if (!cfg.url || !cfg.anonKey) {
         showPanel('setup-message');
         return;
@@ -113,6 +118,11 @@
       return;
     }
     state.profile = profile;
+    if (profile.password_change_required) {
+      showPanel('password-change-panel');
+      return;
+    }
+    await claimReferral();
     if (profile.verification_status === 'pending') {
       showStatus('Verification pending', 'An administrator must verify your worker account before you can access leads or payouts.');
       return;
@@ -131,6 +141,13 @@
       return;
     }
     await loadDashboard();
+  }
+
+  async function claimReferral() {
+    if (!state.referralCode || state.referralClaimed || !state.session) return;
+    const { error } = await state.client.rpc('claim_referral', { p_code: state.referralCode });
+    if (!error) state.referralClaimed = true;
+    else console.error(error);
   }
 
   async function loadDashboard() {
@@ -183,15 +200,16 @@
 
   async function loadMarketer() {
     state.profiles = [state.profile];
-    const [leads, sales, commissions, payouts, clients, projects] = await Promise.all([
+    const [leads, sales, commissions, payouts, clients, projects, referralCommissions] = await Promise.all([
       state.client.from('leads').select('*').order('created_at', { ascending: false }),
       state.client.from('sales').select('*').order('created_at', { ascending: false }),
       state.client.from('commissions').select('*').order('created_at', { ascending: false }),
       state.client.from('payouts').select('*').order('created_at', { ascending: false }),
       state.client.from('clients').select('*').order('created_at', { ascending: false }),
-      state.client.from('projects').select('*').order('created_at', { ascending: false })
+      state.client.from('projects').select('*').order('created_at', { ascending: false }),
+      state.client.from('referral_commissions').select('*').order('created_at', { ascending: false })
     ]);
-    [leads, sales, commissions, payouts, clients, projects].forEach((result) => {
+    [leads, sales, commissions, payouts, clients, projects, referralCommissions].forEach((result) => {
       if (result.error) throw result.error;
     });
     state.leads = leads.data || [];
@@ -200,6 +218,7 @@
     state.payouts = payouts.data || [];
     state.clients = clients.data || [];
     state.projects = projects.data || [];
+    state.referralCommissions = referralCommissions.data || [];
     $('marketer-content').classList.remove('hidden');
     $('marketer-content').innerHTML = marketerHtml();
   }
@@ -396,6 +415,32 @@
       <section class="panel"><h2>My developer payments</h2>${developerPaymentTable(state.developerPayments, false)}</section>`;
   }
 
+  function referralTable(items) {
+    if (!items.length) return '<p class="muted">No referrals yet.</p>';
+    return `<div class="table-wrap"><table><thead><tr><th>Referrer</th><th>Referred worker</th><th>Code</th><th>Status</th></tr></thead><tbody>
+      ${items.map((referral) => `<tr><td>${esc(profileName(referral.referrer_id))}</td><td>${esc(referral.referred_id ? profileName(referral.referred_id) : 'Not claimed')}</td><td>${esc(referral.referral_code)}</td><td>${esc(referral.status)}</td></tr>`).join('')}
+    </tbody></table></div>`;
+  }
+
+  function referralCommissionTable(items, isAdmin) {
+    if (!items.length) return '<p class="muted">No referral commissions yet.</p>';
+    if (!isAdmin) {
+      return `<div class="table-wrap"><table><thead><tr><th>Referrer</th><th>Amount</th><th>Status</th><th>Earned</th></tr></thead><tbody>
+        ${items.map((commission) => `<tr><td>${esc(profileName(commission.referrer_id))}</td><td>${money(commission.amount)}</td><td>${esc(commission.status)}</td><td>${esc(commission.earned_at)}</td></tr>`).join('')}
+      </tbody></table></div>`;
+    }
+    return items.map((commission) => `
+      <div class="row-card" data-referral-commission-row="${esc(commission.id)}">
+        <h3>${esc(profileName(commission.referrer_id))} · ${money(commission.amount)}</h3>
+        <p class="muted">Referred worker: ${esc(profileName(commission.referred_marketer_id))} · ${esc(commission.status)} · ${esc(commission.earned_at)}</p>
+        <div class="grid">
+          <div class="field"><label>Method</label><select name="method">${methodOptions(commission.method || 'M-Pesa')}</select></div>
+          <div class="field"><label>Transaction reference</label><input name="reference" value="${esc(commission.transaction_reference || '')}"></div>
+        </div>
+        ${commission.status === 'earned' ? `<div class="row-actions"><button type="button" data-action="mark-referral-commission-paid" data-id="${esc(commission.id)}">Mark paid</button></div>` : ''}
+      </div>`).join('');
+  }
+
   function adminHtml() {
     return `
       ${metricsHtml()}
@@ -513,6 +558,12 @@
   function marketerHtml() {
     return `
       <section class="panel">
+        <h2>My referral link</h2>
+        <p>Share this link with another marketer or worker.</p>
+        <input readonly value="https://somas3c.github.io/somas3c/internal/?ref=${esc(state.profile.referral_code || '')}">
+        <p class="muted">You earn 5% of the referred worker's closed sale after payment is verified.</p>
+      </section>
+      <section class="panel">
         <h2>My assigned leads</h2>
         ${state.leads.map(leadCard).join('') || '<p class="muted">No assigned leads yet.</p>'}
       </section>
@@ -536,7 +587,28 @@
       </section>
       <section class="panel"><h2>My sales</h2>${salesTable(state.sales)}</section>
       <section class="panel"><h2>My commissions</h2>${commissionTable(state.commissions, false)}</section>
-      <section class="panel"><h2>My payouts</h2>${payoutTable(state.payouts)}</section>`;
+      <section class="panel"><h2>My payouts</h2>${payoutTable(state.payouts)}</section>
+      <section class="panel"><h2>My referral earnings</h2>${referralCommissionTable(state.referralCommissions, false)}</section>`;
+  }
+
+  async function changePassword() {
+    const newPassword = $('new-password').value;
+    const confirmPassword = $('confirm-password').value;
+    if (newPassword.length < 8) {
+      $('password-change-message').textContent = 'Password must be at least 8 characters.';
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      $('password-change-message').textContent = 'Passwords do not match.';
+      return;
+    }
+    const { error: updateError } = await state.client.auth.updateUser({ password: newPassword });
+    if (updateError) return showError(updateError);
+    const { error: rpcError } = await state.client.rpc('complete_password_change');
+    if (rpcError) return showError(rpcError);
+    state.profile.password_change_required = false;
+    $('password-change-message').textContent = 'Password changed successfully.';
+    await loadProfile();
   }
 
   async function handleAuth() {
@@ -744,10 +816,11 @@
 
   document.addEventListener('submit', async (event) => {
     const form = event.target;
-    if (!['auth-form', 'add-lead-form', 'add-payment-form', 'add-payout-form', 'add-sale-form', 'add-client-form', 'add-batch-form', 'add-project-form'].includes(form.id)) return;
+    if (!['auth-form', 'password-change-form', 'add-lead-form', 'add-payment-form', 'add-payout-form', 'add-sale-form', 'add-client-form', 'add-batch-form', 'add-project-form'].includes(form.id)) return;
     event.preventDefault();
     try {
       if (form.id === 'auth-form') await handleAuth();
+      else if (form.id === 'password-change-form') await changePassword();
       else if (form.id === 'add-lead-form') await addLead(form);
       else if (form.id === 'add-payment-form') await addPayment(form);
       else if (form.id === 'add-payout-form') await addPayout(form);
