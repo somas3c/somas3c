@@ -61,22 +61,35 @@
   }
 
   async function init() {
-    const cfg = window.SUPABASE_CONFIG || {};
-    if (!cfg.url || !cfg.anonKey) {
-      showPanel('setup-message');
-      return;
-    }
-    state.client = supabase.createClient(cfg.url, cfg.anonKey);
-    const { data } = await state.client.auth.getSession();
-    state.session = data.session;
-    if (state.session) await loadProfile();
-    else showAuth('signin');
-
-    state.client.auth.onAuthStateChange((_event, session) => {
-      state.session = session;
-      if (session) loadProfile();
+    try {
+      const cfg = window.SUPABASE_CONFIG || {};
+      if (!cfg.url || !cfg.anonKey) {
+        showPanel('setup-message');
+        return;
+      }
+      if (typeof supabase === 'undefined') {
+        showPanel('setup-message');
+        $('setup-message').innerHTML = '<h1>Sign-in unavailable</h1><p>The Supabase library could not be loaded. Refresh the page or check your connection.</p>';
+        return;
+      }
+      showAuth('signin');
+      state.client = supabase.createClient(cfg.url, cfg.anonKey);
+      const { data, error } = await state.client.auth.getSession();
+      if (error) throw error;
+      state.session = data.session;
+      if (state.session) await loadProfile();
       else showAuth('signin');
-    });
+
+      state.client.auth.onAuthStateChange((_event, session) => {
+        state.session = session;
+        if (session) loadProfile();
+        else showAuth('signin');
+      });
+    } catch (error) {
+      console.error(error);
+      showAuth('signin');
+      $('auth-message').textContent = 'Unable to connect to Supabase. Check your connection and try again.';
+    }
   }
 
   async function loadProfile(retry = 0) {
