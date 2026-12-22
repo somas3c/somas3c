@@ -1,10 +1,13 @@
-// Minimal script: config-driven buttons/contact + footer year. No tracking, no credentials.
+// Minimal config-driven site behavior. No tracking, credentials, or external requests.
 (function () {
   const cfg = window.APP_CONFIG || {};
-  document.getElementById("year").textContent = new Date().getFullYear();
-  if (cfg.businessName) {
-    document.getElementById("brand").textContent = cfg.businessName;
-  }
+  document.documentElement.classList.add("js");
+
+  const year = document.getElementById("year");
+  if (year) year.textContent = new Date().getFullYear();
+
+  const brand = document.getElementById("brand");
+  if (brand && cfg.businessName) brand.textContent = cfg.businessName;
 
   function setupButton(id, url) {
     const el = document.getElementById(id);
@@ -21,6 +24,7 @@
       el.addEventListener("click", (e) => e.preventDefault());
     }
   }
+
   setupButton("marketer-cta", cfg.marketerFormUrl);
   setupButton("marketer-cta-2", cfg.marketerFormUrl);
   setupButton("dev-cta", cfg.developerFormUrl);
@@ -33,17 +37,47 @@
 
   const contact = document.getElementById("contact-details");
   if (contact) {
-    if (cfg.contactEmail || cfg.whatsappNumber) {
-      let html = "";
-      if (cfg.whatsappNumber) {
-        html += '<p>WhatsApp: <a href="https://wa.me/' + cfg.whatsappNumber + '">wa.me/' + cfg.whatsappNumber + '</a></p>';
+    while (contact.firstChild) contact.removeChild(contact.firstChild);
+
+    function addContactLine(label, value, href) {
+      const p = document.createElement("p");
+      if (href) {
+        const a = document.createElement("a");
+        a.href = href;
+        a.textContent = value;
+        p.appendChild(document.createTextNode(label));
+        p.appendChild(a);
+      } else {
+        p.textContent = label + value;
       }
-      if (cfg.contactEmail) {
-        html += '<p>Email: <a href="mailto:' + cfg.contactEmail + '">' + cfg.contactEmail + '</a></p>';
-      }
-      contact.innerHTML = html;
-    } else {
-      contact.innerHTML = '<p class="note">Contact details coming soon.</p>';
+      contact.appendChild(p);
     }
+
+    if (cfg.contactEmail) addContactLine("Email: ", cfg.contactEmail, "mailto:" + cfg.contactEmail);
+    if (cfg.whatsappNumber) addContactLine("WhatsApp: ", cfg.whatsappNumber, "https://wa.me/" + cfg.whatsappNumber);
+    if (cfg.payoutMethods) addContactLine("Payout methods: ", cfg.payoutMethods);
+
+    if (!contact.children.length) {
+      const p = document.createElement("p");
+      p.className = "note";
+      p.textContent = "Contact details coming soon.";
+      contact.appendChild(p);
+    }
+  }
+
+  const revealItems = document.querySelectorAll(".reveal");
+  const reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (!reduceMotion && "IntersectionObserver" in window) {
+    const observer = new IntersectionObserver((entries) => {
+      entries.forEach((entry) => {
+        if (entry.isIntersecting) {
+          entry.target.classList.add("visible");
+          observer.unobserve(entry.target);
+        }
+      });
+    }, { threshold: 0.12 });
+    revealItems.forEach((el) => observer.observe(el));
+  } else {
+    revealItems.forEach((el) => el.classList.add("visible"));
   }
 })();
