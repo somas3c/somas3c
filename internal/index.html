@@ -9,8 +9,8 @@
 </head>
 <body>
   <header class="internal-header">
-    <strong>Somas3c Worker Portal</strong>
-    <span>Verified workers only</span>
+    <div class="brand"><span class="brand-mark">S</span><span class="brand-copy">Somas3c<small>Worker portal</small></span></div>
+    <span class="header-badge">Verified workers only</span>
   </header>
 
   <main class="container">
@@ -20,6 +20,7 @@
     </section>
 
     <section id="auth-panel" class="card">
+      <p class="eyebrow">Private workspace</p>
       <h1>Worker sign in</h1>
       <p class="muted">Applications are reviewed before internal access is approved.</p>
       <form id="auth-form">
@@ -88,6 +89,8 @@
       <div id="developer-content" class="hidden"></div>
     </section>
   </main>
+
+  <footer class="portal-footer">Somas3c · Private business operations</footer>
 
   <script src="supabase-js.js"></script>
   <script src="config.js"></script>
