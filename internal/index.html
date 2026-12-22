@@ -22,7 +22,7 @@
     <section id="auth-panel" class="card">
       <p class="eyebrow">Private workspace</p>
       <h1>Worker sign in</h1>
-      <p class="muted">Enter your email and we’ll send a one-time login code. No password needed.</p>
+      <p class="muted">Enter your email and we’ll send a one-time sign-in link. No password needed.</p>
       <form id="auth-form">
         <div id="full-name-field" class="field hidden">
           <label for="full-name">Full name</label>
@@ -40,22 +40,18 @@
           <input id="email" name="email" type="email" autocomplete="email" required>
         </div>
         <div class="button-row">
-          <button id="auth-submit" type="submit">Email me a code</button>
+          <button id="auth-submit" type="submit">Email me a sign-in link</button>
           <button id="toggle-auth" type="button" class="secondary">Create account</button>
         </div>
       </form>
-      <form id="otp-form" class="hidden">
-        <p class="muted">Enter the 6-digit code sent to <strong id="otp-email"></strong>.</p>
-        <div class="field">
-          <label for="otp">One-time login code</label>
-          <input id="otp" name="otp" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required>
-        </div>
+      <div id="magic-panel" class="hidden">
+        <p class="muted">Check <strong id="magic-email"></strong> for your sign-in link.</p>
+        <p class="muted">The link expires after 1 hour and works once. If it expires, request a new link.</p>
         <div class="button-row">
-          <button type="submit">Verify and sign in</button>
-          <button id="resend-otp" type="button" class="secondary">Send a new code</button>
+          <button id="resend-magic" type="button" class="secondary">Send a new link</button>
           <button id="back-to-email" type="button" class="secondary">Use another email</button>
         </div>
-      </form>
+      </div>
       <p id="auth-message" class="muted"></p>
       <p class="note"><a id="reset-admin-link" href="mailto:cyberwiseafrica@gmail.com?subject=Login%20help%20request">Need help signing in? Contact admin</a></p>
     </section>

@@ -20,7 +20,7 @@
     qualifications: []
   };
   let authMode = 'signin';
-  let otpEmail = '';
+  let magicEmail = '';
 
   const $ = (id) => document.getElementById(id);
   const panels = ['setup-message', 'auth-panel', 'status-panel', 'dashboard'];
@@ -51,16 +51,15 @@
 
   function showAuth(mode) {
     authMode = mode;
-    otpEmail = '';
+    magicEmail = '';
     showPanel('auth-panel');
     $('auth-form').classList.remove('hidden');
-    $('otp-form').classList.add('hidden');
+    $('magic-panel').classList.add('hidden');
     $('full-name-field').classList.toggle('hidden', mode === 'signin');
     $('role-field').classList.toggle('hidden', mode === 'signin');
-    $('auth-submit').textContent = mode === 'signin' ? 'Email me a code' : 'Create account and email me a code';
+    $('auth-submit').textContent = mode === 'signin' ? 'Email me a sign-in link' : 'Create account and email me a link';
     $('toggle-auth').textContent = mode === 'signin' ? 'Create account' : 'Back to sign in';
     $('auth-message').textContent = '';
-    $('otp').value = '';
   }
 
   function showStatus(title, message) {
@@ -72,7 +71,12 @@
   async function init() {
     try {
       const cfg = window.SUPABASE_CONFIG || {};
-      state.referralCode = new URLSearchParams(window.location.search).get('ref');
+      const urlRef = new URLSearchParams(window.location.search).get('ref');
+      state.referralCode = urlRef;
+      try {
+        if (urlRef) window.sessionStorage.setItem('somas3c_referral', urlRef);
+        else state.referralCode = window.sessionStorage.getItem('somas3c_referral') || null;
+      } catch (_) { /* Storage may be unavailable in private browsing. */ }
       if (!cfg.url || !cfg.anonKey) {
         showPanel('setup-message');
         return;
@@ -147,8 +151,10 @@
   async function claimReferral() {
     if (!state.referralCode || state.referralClaimed || !state.session) return;
     const { error } = await state.client.rpc('claim_referral', { p_code: state.referralCode });
-    if (!error) state.referralClaimed = true;
-    else console.error(error);
+    if (!error) {
+      state.referralClaimed = true;
+      try { window.sessionStorage.removeItem('somas3c_referral'); } catch (_) { /* ignore */ }
+    } else console.error(error);
   }
 
   async function loadDashboard() {
@@ -637,6 +643,14 @@
       <section class="panel"><h2>My payouts</h2>${payoutTable(state.payouts)}</section>`;
   }
 
+  function magicRedirectUrl() {
+    const url = new URL(window.location.href);
+    url.search = '';
+    url.hash = '';
+    if (!url.pathname.endsWith('/')) url.pathname += '/';
+    return url.toString();
+  }
+
   async function handleAuth() {
     const email = $('email').value.trim().toLowerCase();
     const adminEmail = String((window.SUPABASE_CONFIG || {}).adminEmail || '').trim().toLowerCase();
@@ -646,56 +660,35 @@
     }
     const { error } = await state.client.auth.signInWithOtp({
       email,
-      options: { shouldCreateUser: false }
+      options: { shouldCreateUser: false, emailRedirectTo: magicRedirectUrl() }
     });
     if (error) {
-      $('auth-message').textContent = error.message || 'Unable to send a login code. Please try again.';
+      $('auth-message').textContent = error.message || 'Unable to send a sign-in link. Please try again.';
       return;
     }
-    otpEmail = email;
-    $('otp-email').textContent = email;
+    magicEmail = email;
+    $('magic-email').textContent = email;
     $('auth-form').classList.add('hidden');
-    $('otp-form').classList.remove('hidden');
-    $('auth-message').textContent = 'Check your email for your 6-digit code. It expires after 1 hour.';
-    $('otp').value = '';
-    $('otp').focus();
+    $('magic-panel').classList.remove('hidden');
+    $('auth-message').textContent = 'Check your email and click the sign-in link. It expires after 1 hour.';
   }
 
-  async function handleOtp() {
-    const token = $('otp').value.trim();
-    if (!/^\d{6}$/.test(token)) {
-      $('auth-message').textContent = 'Enter the 6-digit code from your email.';
-      return;
-    }
-    const { data, error } = await state.client.auth.verifyOtp({ email: otpEmail, token, type: 'email' });
-    if (error || !data.session) {
-      const message = error && /expired|invalid/i.test(error.message)
-        ? 'That code is invalid or expired. Request a new code below.'
-        : (error?.message || 'Unable to verify the code. Request a new code and try again.');
-      $('auth-message').textContent = message;
-      return;
-    }
-    state.session = data.session;
-    await loadProfile();
-  }
-
-  async function resendLoginCode() {
-    if (!otpEmail) return backToEmail();
+  async function resendMagicLink() {
+    if (!magicEmail) return backToEmail();
     const { error } = await state.client.auth.signInWithOtp({
-      email: otpEmail,
-      options: { shouldCreateUser: false }
+      email: magicEmail,
+      options: { shouldCreateUser: false, emailRedirectTo: magicRedirectUrl() }
     });
     if (error) {
-      $('auth-message').textContent = error.message || 'Unable to send another code. Please wait a minute and try again.';
+      $('auth-message').textContent = error.message || 'Unable to send another link. Please wait a minute and try again.';
       return;
     }
-    $('otp').value = '';
-    $('auth-message').textContent = 'A new code was sent. The previous code is no longer valid.';
+    $('auth-message').textContent = 'A new sign-in link was sent. The previous link is no longer valid.';
   }
 
   function backToEmail() {
-    otpEmail = '';
-    $('otp-form').classList.add('hidden');
+    magicEmail = '';
+    $('magic-panel').classList.add('hidden');
     $('auth-form').classList.remove('hidden');
     $('auth-message').textContent = '';
     $('email').focus();
@@ -919,11 +912,10 @@
 
   document.addEventListener('submit', async (event) => {
     const form = event.target;
-    if (!['auth-form', 'otp-form', 'add-lead-form', 'add-payment-form', 'add-payout-form', 'add-sale-form', 'add-client-form', 'add-batch-form', 'add-project-form'].includes(form.id)) return;
+    if (!['auth-form', 'add-lead-form', 'add-payment-form', 'add-payout-form', 'add-sale-form', 'add-client-form', 'add-batch-form', 'add-project-form'].includes(form.id)) return;
     event.preventDefault();
     try {
       if (form.id === 'auth-form') await handleAuth();
-      else if (form.id === 'otp-form') await handleOtp();
       else if (form.id === 'add-lead-form') await addLead(form);
       else if (form.id === 'add-payment-form') await addPayment(form);
       else if (form.id === 'add-payout-form') await addPayout(form);
@@ -941,7 +933,7 @@
     if (!button) return;
     try {
       if (button.id === 'toggle-auth') showAuth(authMode === 'signin' ? 'signup' : 'signin');
-      else if (button.id === 'resend-otp') await resendLoginCode();
+      else if (button.id === 'resend-magic') await resendMagicLink();
       else if (button.id === 'back-to-email') backToEmail();
       else if (button.id === 'sign-out' || button.id === 'sign-out-2') await signOut();
       else if (button.dataset.action === 'save-worker') await saveWorker(button.dataset.id);
