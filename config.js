@@ -5,6 +5,6 @@ window.APP_CONFIG = {
   developerFormUrl: "https://docs.google.com/forms/d/e/1FAIpQLSc5G4T5NSuzQYBvRytIovuWvPPCR3VAx_mzmTSipXfaWf1O2w/viewform",
   contactEmail: "cyberwiseafrica@gmail.com",
   whatsappNumber: "", // Add a verified number when available.
-  websiteUrl: "https://silasmil.github.io/somas3c-waitlist/",
+  websiteUrl: "https://silasmil.github.io/somas3c/",
   payoutMethods: "M-Pesa, bank transfer, or BTC wallet" // Account/wallet details are shared securely later.
 };
