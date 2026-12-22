@@ -16,7 +16,8 @@
     referrals: [],
     referralCommissions: [],
     referralCode: null,
-    referralClaimed: false
+    referralClaimed: false,
+    qualifications: []
   };
   let authMode = 'signin';
 
@@ -170,7 +171,7 @@
   }
 
   async function fetchAll() {
-    const tables = ['profiles', 'leads', 'sales', 'payments', 'commissions', 'payouts', 'clients', 'batches', 'projects', 'developer_payments', 'referrals', 'referral_commissions'];
+    const tables = ['profiles', 'leads', 'sales', 'payments', 'commissions', 'payouts', 'clients', 'batches', 'projects', 'developer_payments', 'referrals', 'referral_commissions', 'qualifications'];
     const results = await Promise.all(
       tables.map((table) => state.client.from(table).select('*').order('created_at', { ascending: false }))
     );
@@ -196,6 +197,7 @@
     state.developerPayments = data.developer_payments;
     state.referrals = data.referrals;
     state.referralCommissions = data.referral_commissions;
+    state.qualifications = data.qualifications;
     $('admin-content').classList.remove('hidden');
     $('admin-content').innerHTML = adminHtml();
   }
@@ -441,6 +443,37 @@
       </div>`).join('');
   }
 
+  function qualificationCard(qualification) {
+    return `
+      <div class="row-card" data-qualification-row="${esc(qualification.id)}">
+        <h3>${esc(profileName(qualification.profile_id))}</h3>
+        <p class="muted">${esc(qualification.campaign_link || '')} · Followers: ${esc(qualification.follower_count ?? '')} · ${esc(qualification.availability_hours)}h/week</p>
+        <div class="grid">
+          <div class="field"><label>Analytics</label><select name="analytics_status">${['pending', 'verified', 'rejected'].map((status) => `<option value="${status}" ${status === qualification.analytics_status ? 'selected' : ''}>${status}</option>`).join('')}</select></div>
+          <div class="field"><label>Qualification</label><select name="qualification_status">${['pending', 'qualified', 'rejected'].map((status) => `<option value="${status}" ${status === qualification.qualification_status ? 'selected' : ''}>${status}</option>`).join('')}</select></div>
+          <div class="field"><label>Assigned product</label><input name="assigned_product" value="${esc(qualification.assigned_product || '')}"></div>
+          <div class="field"><label>Playbook</label><select name="playbook_status">${['not_assigned', 'assigned', 'completed'].map((status) => `<option value="${status}" ${status === qualification.playbook_status ? 'selected' : ''}>${status}</option>`).join('')}</select></div>
+        </div>
+        <div class="row-actions"><button type="button" data-action="save-qualification" data-id="${esc(qualification.id)}">Save review</button></div>
+      </div>`;
+  }
+
+  function onboardingCard(client) {
+    const booleanOptions = (selected) => `<option value="true" ${selected ? 'selected' : ''}>Yes</option><option value="false" ${!selected ? 'selected' : ''}>No</option>`;
+    return `
+      <div class="row-card" data-onboarding-row="${esc(client.id)}">
+        <h3>${esc(client.company_name)}</h3>
+        <div class="grid">
+          <div class="field"><label>Contract signed</label><select name="contract_signed">${booleanOptions(client.contract_signed)}</select></div>
+          <div class="field"><label>Payment verified</label><select name="payment_verified">${booleanOptions(client.payment_verified)}</select></div>
+          <div class="field"><label>Product selected</label><input name="product_selected" value="${esc(client.product_selected || '')}"></div>
+          <div class="field"><label>Onboarding</label><select name="onboarding_status">${['not_started', 'pending', 'in_progress', 'completed'].map((status) => `<option value="${status}" ${status === client.onboarding_status ? 'selected' : ''}>${status}</option>`).join('')}</select></div>
+          <div class="field"><label>Paperwork</label><select name="paperwork_status">${['not_started', 'pending', 'completed'].map((status) => `<option value="${status}" ${status === client.paperwork_status ? 'selected' : ''}>${status}</option>`).join('')}</select></div>
+        </div>
+        <div class="row-actions"><button type="button" data-action="save-onboarding" data-id="${esc(client.id)}">Save onboarding</button></div>
+      </div>`;
+  }
+
   function adminHtml() {
     return `
       ${metricsHtml()}
@@ -562,6 +595,16 @@
       <section class="panel">
         <h2>Referral commissions — 5%</h2>
         ${referralCommissionTable(state.referralCommissions, true)}
+      </section>
+
+      <section class="panel">
+        <h2>Qualifications</h2>
+        ${state.qualifications.map(qualificationCard).join('') || '<p class="muted">No qualification submissions yet.</p>'}
+      </section>
+
+      <section class="panel">
+        <h2>Client onboarding</h2>
+        ${state.clients.map(onboardingCard).join('') || '<p class="muted">No clients yet.</p>'}
       </section>`;
   }
 
@@ -829,6 +872,34 @@
     await loadDashboard();
   }
 
+  async function saveQualification(id) {
+    const row = document.querySelector(`[data-qualification-row="${id}"]`);
+    const { error } = await state.client.from('qualifications').update({
+      analytics_status: row.querySelector('[name="analytics_status"]').value,
+      qualification_status: row.querySelector('[name="qualification_status"]').value,
+      assigned_product: row.querySelector('[name="assigned_product"]').value || null,
+      playbook_status: row.querySelector('[name="playbook_status"]').value,
+      reviewed_by: state.session.user.id,
+      reviewed_at: new Date().toISOString(),
+      updated_at: new Date().toISOString()
+    }).eq('id', id);
+    if (error) return showError(error);
+    await loadDashboard();
+  }
+
+  async function saveOnboarding(id) {
+    const row = document.querySelector(`[data-onboarding-row="${id}"]`);
+    const { error } = await state.client.from('clients').update({
+      contract_signed: row.querySelector('[name="contract_signed"]').value === 'true',
+      payment_verified: row.querySelector('[name="payment_verified"]').value === 'true',
+      product_selected: row.querySelector('[name="product_selected"]').value || null,
+      onboarding_status: row.querySelector('[name="onboarding_status"]').value,
+      paperwork_status: row.querySelector('[name="paperwork_status"]').value
+    }).eq('id', id);
+    if (error) return showError(error);
+    await loadDashboard();
+  }
+
   document.addEventListener('submit', async (event) => {
     const form = event.target;
     if (!['auth-form', 'password-change-form', 'add-lead-form', 'add-payment-form', 'add-payout-form', 'add-sale-form', 'add-client-form', 'add-batch-form', 'add-project-form'].includes(form.id)) return;
@@ -861,6 +932,8 @@
       else if (button.dataset.action === 'save-project') await saveProject(button.dataset.id);
       else if (button.dataset.action === 'mark-developer-payment-paid') await markDeveloperPaymentPaid(button.dataset.id);
       else if (button.dataset.action === 'mark-referral-commission-paid') await markReferralCommissionPaid(button.dataset.id);
+      else if (button.dataset.action === 'save-qualification') await saveQualification(button.dataset.id);
+      else if (button.dataset.action === 'save-onboarding') await saveOnboarding(button.dataset.id);
     } catch (error) {
       showError(error);
     }

@@ -16,7 +16,8 @@
     referrals: [],
     referralCommissions: [],
     referralCode: null,
-    referralClaimed: false
+    referralClaimed: false,
+    qualification: null
   };
   let authMode = 'signin';
 
@@ -200,16 +201,17 @@
 
   async function loadMarketer() {
     state.profiles = [state.profile];
-    const [leads, sales, commissions, payouts, clients, projects, referralCommissions] = await Promise.all([
+    const [leads, sales, commissions, payouts, clients, projects, referralCommissions, qualification] = await Promise.all([
       state.client.from('leads').select('*').order('created_at', { ascending: false }),
       state.client.from('sales').select('*').order('created_at', { ascending: false }),
       state.client.from('commissions').select('*').order('created_at', { ascending: false }),
       state.client.from('payouts').select('*').order('created_at', { ascending: false }),
       state.client.from('clients').select('*').order('created_at', { ascending: false }),
       state.client.from('projects').select('*').order('created_at', { ascending: false }),
-      state.client.from('referral_commissions').select('*').order('created_at', { ascending: false })
+      state.client.from('referral_commissions').select('*').order('created_at', { ascending: false }),
+      state.client.from('qualifications').select('*').eq('profile_id', state.session.user.id).maybeSingle()
     ]);
-    [leads, sales, commissions, payouts, clients, projects, referralCommissions].forEach((result) => {
+    [leads, sales, commissions, payouts, clients, projects, referralCommissions, qualification].forEach((result) => {
       if (result.error) throw result.error;
     });
     state.leads = leads.data || [];
@@ -219,6 +221,7 @@
     state.clients = clients.data || [];
     state.projects = projects.data || [];
     state.referralCommissions = referralCommissions.data || [];
+    state.qualification = qualification.data || null;
     $('marketer-content').classList.remove('hidden');
     $('marketer-content').innerHTML = marketerHtml();
   }
@@ -556,7 +559,19 @@
   }
 
   function marketerHtml() {
+    const q = state.qualification || {};
     return `
+      <section class="panel">
+        <h2>My qualification</h2>
+        <form id="qualification-form" class="grid">
+          <div class="field"><label>Campaign link</label><input name="campaign_link" type="url" value="${esc(q.campaign_link || '')}" placeholder="https://"></div>
+          <div class="field"><label>Followers</label><input name="follower_count" type="number" min="0" value="${esc(q.follower_count ?? '')}"></div>
+          <div class="field"><label>Availability</label><select name="availability_hours">${[7, 10, 20].map((hours) => `<option value="${hours}" ${Number(q.availability_hours || 7) === hours ? 'selected' : ''}>${hours} hours/week</option>`).join('')}</select></div>
+          <div class="field"><label>Analytics proof / notes</label><textarea name="notes" rows="3">${esc(q.notes || '')}</textarea></div>
+          <div class="field"><button type="submit">Save qualification</button></div>
+        </form>
+        <p class="muted">Status: ${esc(q.qualification_status || 'pending')} · Analytics: ${esc(q.analytics_status || 'pending')} · Product: ${esc(q.assigned_product || 'Not assigned')}</p>
+      </section>
       <section class="panel">
         <h2>My referral link</h2>
         <p>Share this link with another marketer or worker.</p>
@@ -609,6 +624,18 @@
     state.profile.password_change_required = false;
     $('password-change-message').textContent = 'Password changed successfully.';
     await loadProfile();
+  }
+
+  async function submitQualification(form) {
+    const data = Object.fromEntries(new FormData(form).entries());
+    const { error } = await state.client.rpc('submit_qualification', {
+      p_campaign_link: data.campaign_link || null,
+      p_follower_count: data.follower_count ? Number(data.follower_count) : null,
+      p_availability_hours: Number(data.availability_hours),
+      p_notes: data.notes || null
+    });
+    if (error) return showError(error);
+    await loadDashboard();
   }
 
   async function handleAuth() {
@@ -816,11 +843,12 @@
 
   document.addEventListener('submit', async (event) => {
     const form = event.target;
-    if (!['auth-form', 'password-change-form', 'add-lead-form', 'add-payment-form', 'add-payout-form', 'add-sale-form', 'add-client-form', 'add-batch-form', 'add-project-form'].includes(form.id)) return;
+    if (!['auth-form', 'password-change-form', 'qualification-form', 'add-lead-form', 'add-payment-form', 'add-payout-form', 'add-sale-form', 'add-client-form', 'add-batch-form', 'add-project-form'].includes(form.id)) return;
     event.preventDefault();
     try {
       if (form.id === 'auth-form') await handleAuth();
       else if (form.id === 'password-change-form') await changePassword();
+      else if (form.id === 'qualification-form') await submitQualification(form);
       else if (form.id === 'add-lead-form') await addLead(form);
       else if (form.id === 'add-payment-form') await addPayment(form);
       else if (form.id === 'add-payout-form') await addPayout(form);
