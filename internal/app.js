@@ -138,7 +138,7 @@
     }
     if (profile.user_role === 'admin') {
       showStatus('Admin access required', 'Please use the admin site.');
-      $('status-message').innerHTML = 'Administrators must use <a href="../admin/">the admin site</a>.';
+      $('status-message').textContent = 'Administrators must use the admin site.';
       return;
     }
     await loadDashboard();

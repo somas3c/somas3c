@@ -660,6 +660,11 @@
   async function handleAuth() {
     const email = $('email').value.trim();
     const password = $('password').value;
+    const adminEmail = String((window.SUPABASE_CONFIG || {}).adminEmail || '').trim().toLowerCase();
+    if (adminEmail && email.toLowerCase() !== adminEmail) {
+      $('auth-message').textContent = 'This site is restricted to the administrator account.';
+      return;
+    }
     if (authMode === 'signin') {
       const { data, error } = await state.client.auth.signInWithPassword({ email, password });
       if (error) return showError(error);
