@@ -22,7 +22,7 @@
     <section id="auth-panel" class="card">
       <p class="eyebrow">Restricted workspace</p>
       <h1>Admin sign in</h1>
-      <p class="muted">Administrator access only. We’ll email a one-time sign-in link.</p>
+      <p class="muted">Applications are reviewed before internal access is approved.</p>
       <form id="auth-form">
         <div id="full-name-field" class="field hidden">
           <label for="full-name">Full name</label>
@@ -39,27 +39,40 @@
           <label for="email">Email</label>
           <input id="email" name="email" type="email" autocomplete="email" required>
         </div>
+        <div class="field">
+          <label for="password">Password</label>
+          <input id="password" name="password" type="password" autocomplete="current-password" minlength="6" required>
+        </div>
         <div class="button-row">
-          <button id="auth-submit" type="submit">Email me a sign-in link</button>
+          <button id="auth-submit" type="submit">Sign in</button>
           <button id="toggle-auth" type="button" class="secondary hidden">Create account</button>
         </div>
       </form>
-      <div id="magic-panel" class="hidden">
-        <p class="muted">Check <strong id="magic-email"></strong> for your sign-in link.</p>
-        <p class="muted">The link expires after 1 hour and works once. If it expires, request a new link.</p>
-        <div class="button-row">
-          <button id="resend-magic" type="button" class="secondary">Send a new link</button>
-          <button id="back-to-email" type="button" class="secondary">Use another email</button>
-        </div>
-      </div>
       <p id="auth-message" class="muted"></p>
-      <p class="note"><a href="../internal/">Worker sign in</a> · <a id="reset-admin-link" href="mailto:cyberwiseafrica@gmail.com?subject=Login%20help%20request">Need help signing in? Contact admin</a></p>
+      <p class="note"><a href="../internal/">Worker sign in</a> · <a id="reset-admin-link" href="mailto:cyberwiseafrica@gmail.com?subject=Password%20reset%20request">Forgot password? Contact admin for reset</a></p>
     </section>
 
     <section id="status-panel" class="card hidden">
       <h1 id="status-title"></h1>
       <p id="status-message"></p>
       <button id="sign-out" type="button" class="secondary">Sign out</button>
+    </section>
+
+    <section id="password-change-panel" class="card hidden">
+      <h1>Change your password</h1>
+      <p class="muted">For security, choose a new password before continuing.</p>
+      <form id="password-change-form">
+        <div class="field">
+          <label for="new-password">New password</label>
+          <input id="new-password" type="password" minlength="8" autocomplete="new-password" required>
+        </div>
+        <div class="field">
+          <label for="confirm-password">Confirm new password</label>
+          <input id="confirm-password" type="password" minlength="8" autocomplete="new-password" required>
+        </div>
+        <button type="submit">Change password</button>
+      </form>
+      <p id="password-change-message" class="muted"></p>
     </section>
 
     <section id="dashboard" class="hidden">

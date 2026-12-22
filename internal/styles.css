@@ -87,9 +87,6 @@ input, select, textarea {
 }
 input:focus, select:focus, textarea:focus { outline: none; border-color: var(--brand); box-shadow: 0 0 0 3px rgba(15, 118, 110, .13); }
 textarea { resize: vertical; }
-#magic-panel { margin-top: 1rem; }
-#magic-panel .button-row { margin-top: 1rem; }
-#auth-message { margin-top: 1rem; color: var(--brand-dark); }
 button {
   background: var(--brand);
   color: #fff;

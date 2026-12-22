@@ -20,10 +20,9 @@
     qualification: null
   };
   let authMode = 'signin';
-  let magicEmail = '';
 
   const $ = (id) => document.getElementById(id);
-  const panels = ['setup-message', 'auth-panel', 'status-panel', 'dashboard'];
+  const panels = ['setup-message', 'auth-panel', 'status-panel', 'password-change-panel', 'dashboard'];
 
   function showPanel(id) {
     panels.forEach((panel) => $(panel).classList.toggle('hidden', panel !== id));
@@ -51,15 +50,13 @@
 
   function showAuth(mode) {
     authMode = mode;
-    magicEmail = '';
     showPanel('auth-panel');
-    $('auth-form').classList.remove('hidden');
-    $('magic-panel').classList.add('hidden');
     $('full-name-field').classList.toggle('hidden', mode === 'signin');
     $('role-field').classList.toggle('hidden', mode === 'signin');
-    $('auth-submit').textContent = mode === 'signin' ? 'Email me a sign-in link' : 'Create account and email me a link';
+    $('auth-submit').textContent = mode === 'signin' ? 'Sign in' : 'Create account';
     $('toggle-auth').textContent = mode === 'signin' ? 'Create account' : 'Back to sign in';
     $('auth-message').textContent = '';
+    $('password').setAttribute('autocomplete', mode === 'signin' ? 'current-password' : 'new-password');
   }
 
   function showStatus(title, message) {
@@ -71,12 +68,7 @@
   async function init() {
     try {
       const cfg = window.SUPABASE_CONFIG || {};
-      const urlRef = new URLSearchParams(window.location.search).get('ref');
-      state.referralCode = urlRef;
-      try {
-        if (urlRef) window.sessionStorage.setItem('somas3c_referral', urlRef);
-        else state.referralCode = window.sessionStorage.getItem('somas3c_referral') || null;
-      } catch (_) { /* Storage may be unavailable in private browsing. */ }
+      state.referralCode = new URLSearchParams(window.location.search).get('ref');
       if (!cfg.url || !cfg.anonKey) {
         showPanel('setup-message');
         return;
@@ -88,7 +80,7 @@
       }
       const resetLink = document.getElementById('reset-admin-link');
       if (resetLink && cfg.adminResetEmail) {
-        resetLink.href = 'mailto:' + cfg.adminResetEmail + '?subject=Login%20help%20request';
+        resetLink.href = 'mailto:' + cfg.adminResetEmail + '?subject=Password%20reset%20request';
       }
       showAuth('signin');
       state.client = supabase.createClient(cfg.url, cfg.anonKey);
@@ -127,6 +119,10 @@
       return;
     }
     state.profile = profile;
+    if (profile.password_change_required) {
+      showPanel('password-change-panel');
+      return;
+    }
     await claimReferral();
     if (profile.verification_status === 'pending') {
       showStatus('Verification pending', 'An administrator must verify your worker account before you can access leads or payouts.');
@@ -151,10 +147,8 @@
   async function claimReferral() {
     if (!state.referralCode || state.referralClaimed || !state.session) return;
     const { error } = await state.client.rpc('claim_referral', { p_code: state.referralCode });
-    if (!error) {
-      state.referralClaimed = true;
-      try { window.sessionStorage.removeItem('somas3c_referral'); } catch (_) { /* ignore */ }
-    } else console.error(error);
+    if (!error) state.referralClaimed = true;
+    else console.error(error);
   }
 
   async function loadDashboard() {
@@ -612,6 +606,26 @@
       <section class="panel"><h2>My referral earnings</h2>${referralCommissionTable(state.referralCommissions, false)}</section>`;
   }
 
+  async function changePassword() {
+    const newPassword = $('new-password').value;
+    const confirmPassword = $('confirm-password').value;
+    if (newPassword.length < 8) {
+      $('password-change-message').textContent = 'Password must be at least 8 characters.';
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      $('password-change-message').textContent = 'Passwords do not match.';
+      return;
+    }
+    const { error: updateError } = await state.client.auth.updateUser({ password: newPassword });
+    if (updateError) return showError(updateError);
+    const { error: rpcError } = await state.client.rpc('complete_password_change');
+    if (rpcError) return showError(rpcError);
+    state.profile.password_change_required = false;
+    $('password-change-message').textContent = 'Password changed successfully.';
+    await loadProfile();
+  }
+
   async function submitQualification(form) {
     const data = Object.fromEntries(new FormData(form).entries());
     const { error } = await state.client.rpc('submit_qualification', {
@@ -624,60 +638,31 @@
     await loadDashboard();
   }
 
-  function magicRedirectUrl() {
-    const url = new URL(window.location.href);
-    url.search = '';
-    url.hash = '';
-    if (!url.pathname.endsWith('/')) url.pathname += '/';
-    return url.toString();
-  }
-
   async function handleAuth() {
-    const email = $('email').value.trim().toLowerCase();
-    const creatingAccount = authMode === 'signup';
-    const fullName = creatingAccount ? $('full-name').value.trim() : '';
-    if (!email || (creatingAccount && !fullName)) {
-      $('auth-message').textContent = 'Enter your email and name to continue.';
-      return;
-    }
-    const { error } = await state.client.auth.signInWithOtp({
-      email,
-      options: {
-        shouldCreateUser: true,
-        emailRedirectTo: magicRedirectUrl(),
-        data: creatingAccount ? { full_name: fullName, role: $('auth-role').value } : {}
+    const email = $('email').value.trim();
+    const password = $('password').value;
+    if (authMode === 'signin') {
+      const { data, error } = await state.client.auth.signInWithPassword({ email, password });
+      if (error) return showError(error);
+      state.session = data.session;
+      await loadProfile();
+    } else {
+      const fullName = $('full-name').value.trim();
+      const role = $('auth-role').value;
+      const { data, error } = await state.client.auth.signUp({
+        email,
+        password,
+        options: { data: { full_name: fullName, role } }
+      });
+      if (error) return showError(error);
+      if (data.session) {
+        state.session = data.session;
+        await loadProfile();
+      } else {
+        showAuth('signin');
+        $('auth-message').textContent = 'Check your email to confirm your account, then sign in.';
       }
-    });
-    if (error) {
-      $('auth-message').textContent = error.message || 'Unable to send a sign-in link. Please try again.';
-      return;
     }
-    magicEmail = email;
-    $('magic-email').textContent = email;
-    $('auth-form').classList.add('hidden');
-    $('magic-panel').classList.remove('hidden');
-    $('auth-message').textContent = 'Check your email and click the sign-in link. It expires after 1 hour.';
-  }
-
-  async function resendMagicLink() {
-    if (!magicEmail) return backToEmail();
-    const { error } = await state.client.auth.signInWithOtp({
-      email: magicEmail,
-      options: { shouldCreateUser: true, emailRedirectTo: magicRedirectUrl() }
-    });
-    if (error) {
-      $('auth-message').textContent = error.message || 'Unable to send another link. Please wait a minute and try again.';
-      return;
-    }
-    $('auth-message').textContent = 'A new sign-in link was sent. The previous link is no longer valid.';
-  }
-
-  function backToEmail() {
-    magicEmail = '';
-    $('magic-panel').classList.add('hidden');
-    $('auth-form').classList.remove('hidden');
-    $('auth-message').textContent = '';
-    $('email').focus();
   }
 
   async function signOut() {
@@ -858,10 +843,11 @@
 
   document.addEventListener('submit', async (event) => {
     const form = event.target;
-    if (!['auth-form', 'qualification-form', 'add-lead-form', 'add-payment-form', 'add-payout-form', 'add-sale-form', 'add-client-form', 'add-batch-form', 'add-project-form'].includes(form.id)) return;
+    if (!['auth-form', 'password-change-form', 'qualification-form', 'add-lead-form', 'add-payment-form', 'add-payout-form', 'add-sale-form', 'add-client-form', 'add-batch-form', 'add-project-form'].includes(form.id)) return;
     event.preventDefault();
     try {
       if (form.id === 'auth-form') await handleAuth();
+      else if (form.id === 'password-change-form') await changePassword();
       else if (form.id === 'qualification-form') await submitQualification(form);
       else if (form.id === 'add-lead-form') await addLead(form);
       else if (form.id === 'add-payment-form') await addPayment(form);
@@ -880,8 +866,6 @@
     if (!button) return;
     try {
       if (button.id === 'toggle-auth') showAuth(authMode === 'signin' ? 'signup' : 'signin');
-      else if (button.id === 'resend-magic') await resendMagicLink();
-      else if (button.id === 'back-to-email') backToEmail();
       else if (button.id === 'sign-out' || button.id === 'sign-out-2') await signOut();
       else if (button.dataset.action === 'save-worker') await saveWorker(button.dataset.id);
       else if (button.dataset.action === 'save-lead') await saveLead(button.dataset.id);
