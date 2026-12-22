@@ -124,6 +124,23 @@ a { color: var(--brand-dark); }
 .note { margin-top: 1rem; }
 .portal-footer { max-width: 1120px; margin: 0 auto; padding: 0 1rem 2rem; text-align: center; }
 code { background: #f1f5f9; padding: .1rem .3rem; border-radius: 4px; }
+/* Group related workspace cards while keeping forms and data tables readable. */
+#admin-content, #marketer-content, #developer-content {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.25rem;
+  align-items: start;
+}
+#admin-content > .panel, #marketer-content > .panel, #developer-content > .panel { min-width: 0; margin-bottom: 0; }
+#admin-content > .panel:first-child, #marketer-content > .panel:first-child, #developer-content > .panel:first-child,
+#admin-content .panel:has(form), #marketer-content .panel:has(form), #developer-content .panel:has(form),
+#admin-content .panel:has(.table-wrap), #marketer-content .panel:has(.table-wrap), #developer-content .panel:has(.table-wrap) {
+  grid-column: 1 / -1;
+}
+@media (max-width: 800px) {
+  #admin-content, #marketer-content, #developer-content { grid-template-columns: 1fr; }
+  #admin-content > .panel, #marketer-content > .panel, #developer-content > .panel { grid-column: auto; }
+}
 @media (max-width: 600px) {
   .internal-header { align-items: flex-start; padding: .85rem 1rem; }
   .header-badge { font-size: .68rem; }
